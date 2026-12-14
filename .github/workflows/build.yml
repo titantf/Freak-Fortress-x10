@@ -1,0 +1,125 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile (SourceMod ${{ matrix.sm }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sm: ["1.11", "1.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download SourceMod ${{ matrix.sm }}
+        run: |
+          base="https://sm.alliedmods.net/smdrop/${{ matrix.sm }}"
+          file=$(curl -fsSL "$base/sourcemod-latest-linux")
+          curl -fsSL "$base/$file" -o sm.tar.gz
+          mkdir sm && tar -xzf sm.tar.gz -C sm
+          echo "SCRIPTING=$PWD/sm/addons/sourcemod/scripting" >> "$GITHUB_ENV"
+
+      - name: Compile plugin
+        run: |
+          if [ -x "$SCRIPTING/spcomp64" ]; then spcomp="$SCRIPTING/spcomp64"; else
+            sudo dpkg --add-architecture i386
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq libc6:i386 lib32stdc++6
+            spcomp="$SCRIPTING/spcomp"
+          fi
+          mkdir -p plugins
+          "$spcomp" scripting/tf2x10_redonly.sp \
+            -i "$SCRIPTING/include" -i scripting/include \
+            -o plugins/tf2x10_redonly.smx
+          ls -l plugins
+
+      - name: Package
+        if: matrix.sm == '1.12'
+        run: |
+          out=dist/freak-fortress-x10
+          mkdir -p "$out/addons/sourcemod/plugins" "$out/addons/sourcemod/configs" \
+                   "$out/addons/sourcemod/gamedata" "$out/cfg/sourcemod"
+          cp plugins/tf2x10_redonly.smx "$out/addons/sourcemod/plugins/"
+          cp configs/*.txt "$out/addons/sourcemod/configs/"
+          cp gamedata/tf2items.randomizer.txt "$out/addons/sourcemod/gamedata/"
+          cp cfg/sourcemod/*.cfg "$out/cfg/sourcemod/"
+          find dist -type f | sort
+          mkdir zips
+          (cd "$out" && zip -qr ../../zips/freak-fortress-x10.zip .)
+          ls -l zips
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.sm == '1.12'
+        with:
+          name: freak-fortress-x10
+          path: zips/
+          if-no-files-found: error
+
+  configs:
+    name: Check configs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse every weapon config
+        run: |
+          python3 - <<'EOF'
+          import glob, re
+
+          def blocks(path):
+              text = open(path, encoding="utf-8").read()
+              first = re.findall(r'"([^"]*)"', text.split("\n", 1)[0])
+              name = path.rsplit("/", 1)[-1][len("x10."):-len(".txt")]
+              # The plugin refuses a config whose first line does not match what it expects.
+              expected = "tf2x10_base_items" if name == "default" else name
+              assert first == [expected], f"{path}: first line {first}, expected {expected}"
+              depth, count = 0, 0
+              for line in text.splitlines():
+                  s = line.split("//")[0].strip()
+                  if s == "{":
+                      depth += 1
+                  elif s == "}":
+                      depth -= 1
+                      assert depth >= 0, f"{path}: extra closing brace"
+                  elif depth == 1 and len(re.findall(r'"[^"]*"', s)) == 1:
+                      count += 1
+              assert depth == 0, f"{path}: unbalanced braces"
+              return count
+
+          for path in sorted(glob.glob("configs/x10.*.txt")):
+              count = blocks(path)
+              print(f"{path}: {count} weapons")
+              assert count > 100, path
+          EOF
+
+  release:
+    name: Publish latest release
+    needs: [compile, configs]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: freak-fortress-x10
+          path: zips
+      - name: Replace the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest zips/*.zip \
+            --target "$GITHUB_SHA" \
+            --title "Latest build" \
+            --notes "Built from $GITHUB_SHA with SourceMod 1.12. Unzip freak-fortress-x10.zip into the server's tf folder."
