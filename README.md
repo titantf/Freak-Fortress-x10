@@ -1,3 +1,5 @@
+<p align="center"><a href="https://titan.tf"><img src=".github/banner.webp" alt="Freak Fortress x10: the Minigun and its boosted stats beside Saxton Hale, the boss" width="100%"></a></p>
+
 # Freak Fortress x10
 
 The weapon balance from titan.tf's Freak Fortress x10 server, as a SourceMod plugin and config for Team Fortress 2. Players on RED get boosted x10-style weapons tuned to fight a [Freak Fortress 2](https://github.com/50DKP/FF2-Official) boss, while the boss keeps Freak Fortress 2's own balance.
@@ -95,6 +97,7 @@ Edit `configs/x10.vshff2.txt`. Each block is a weapon type (`tf_weapon_...`) or 
 - **VS Saxton Hale**: its include is in `scripting/include/saxtonhale.inc`, unchanged.
 - **More Colors** by Dr. McKay. Its include is in `scripting/include/morecolors.inc` (needed by the Freak Fortress 2 include).
 - **TF2Items** by AzuiSleet and Asher Baker (asherkin), **TF2Attributes** by FlaminSarge, **Updater** by GoD-Tony. Their includes are in `scripting/include/`.
+- **Banner**: Saxton Hale and the Minigun icon are Valve's Team Fortress 2 art, from the [Official TF2 Wiki](https://wiki.teamfortress.com). The numbers on its card come from `configs/x10.vshff2.txt`.
 
 ## Licence
 
